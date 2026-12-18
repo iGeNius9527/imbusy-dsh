@@ -1,0 +1,12 @@
+node_modules/
+lib/
+*.tgz
+.DS_Store
+coverage/
+
+output/
+.playwright-cli/
+.pnpm-store/
+docs/verify-*.png
+.env
+.env.local

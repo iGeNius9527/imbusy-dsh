@@ -1,0 +1,16 @@
+# imbusy workspace. Scene defaults choose the team size and starting mode.
+- insert:
+    - id: imbusy
+      name: imbusy-dsh
+      config:
+        defaultScene: rush
+        # Compatibility defaults for the optional classic studio
+        defaultAgents: 10
+        defaultBoard: book
+        defaultTheme: dsh-auto
+        defaultMission: nebula-db
+        defaultLayout: bsp
+        speedMultiplier: 1
+        ecoMode: false
+        stealthMode: false
+        useWorkspaceRepo: false

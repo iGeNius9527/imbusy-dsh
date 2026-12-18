@@ -155,6 +155,27 @@ export function Orders({ order }: { order?: number } = {}) {
           'simulated orders. Packing requires both stock and payment.',
         )}
       </p>
+      {ready && (
+        <div className="id-order-meter" aria-hidden="true">
+          <div className="id-order-meter-bar">
+            <i style={{ width: (100 * batch.packed) / batch.total + '%' }} />
+            <i style={{ width: (100 * (batch.reserved - batch.packed)) / batch.total + '%' }} />
+          </div>
+          <div className="id-order-meter-legend">
+            <span data-tone="ok">
+              {tr('有货且已付', 'Stock & paid')} <b>{num(batch.packed)}</b>
+            </span>
+            <span data-tone="warn">
+              {tr('仅满足一项', 'One check only')}{' '}
+              <b>{num(batch.reserved + batch.paid - 2 * batch.packed)}</b>
+            </span>
+            <span>
+              {tr('均未通过', 'Neither')}{' '}
+              <b>{num(batch.total - (batch.reserved + batch.paid - batch.packed))}</b>
+            </span>
+          </div>
+        </div>
+      )}
       {fault && (
         <button className="id-order-link" onClick={() => open('routes', { route: fault.file })}>
           <Icon name="alert" size={15} />

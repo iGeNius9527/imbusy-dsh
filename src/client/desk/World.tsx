@@ -3,6 +3,7 @@ import { briefs } from '../../core/desk/catalog.ts'
 import { statuses, transitText, type RouteView, type TeamView } from '../../core/desk/frame.ts'
 import { art } from './art.ts'
 import { Avatar, FacePile, Icon, nameOf, num, PaneButton, StatusMark, Tool, useDesk } from './parts.tsx'
+import { highlightCode } from './syntax.tsx'
 
 type Point = readonly [x: number, y: number]
 const positions: Record<number, Point[]> = {
@@ -24,6 +25,18 @@ const positions: Record<number, Point[]> = {
     [82, 78.6],
   ],
 }
+
+export const ORDER_SERVICE_DIFFS: ReadonlyArray<readonly [before: string, after: string, lang: string]> = [
+  ['// Submit twice → creates 2 orders', '// Submit twice → returns same order ID', 'Rust'],
+  ['let order = insert(cart)?;', 'let order = orders.find_or_create(key, cart)?;', 'Rust'],
+  ['return create(request)', 'return placeOnce(request.Key, request.Cart)', 'Go'],
+  ['<button onClick={place}>', '<button disabled={pending} onClick={place}>', 'TypeScript'],
+  ['assert run.finished', 'assert len(run.orders_for(cart)) == 1', 'Python'],
+  ['INDEX idx_created (created_at)', 'UNIQUE INDEX uniq_checkout (buyer_id, checkout_key)', 'Sql'],
+  ['session.retry()', 'session.retry(request_id=checkout_key)', 'Python'],
+  ['rows.push(order);', 'orders.try_emplace(checkout_key, order);', 'Cpp'],
+]
+
 function path(a: Point, b: Point) {
   const [x, y] = a,
     [xx, yy] = b
@@ -38,6 +51,7 @@ function path(a: Point, b: Point) {
     b,
   ] as const
 }
+
 function point(points: readonly Point[], t: number): Point {
   const u = 1 - t
   const at = (i: 0 | 1) =>
@@ -47,6 +61,7 @@ function point(points: readonly Point[], t: number): Point {
     t * t * t * points[3]![i]
   return [at(0), at(1)]
 }
+
 function Road({
   route: r,
   pos,
@@ -69,9 +84,7 @@ function Road({
       .map((p) => p.join(','))
       .join(' ')
   const fail = r.state === 'repair' || r.state === 'verify'
-  const center = point(curve, r.from === 3 && r.to === 5 ? 0.6 : 0.5)
-  const mid = point(curve, r.from === 3 && r.to === 5 ? 0.61 : 0.51)
-  const angle = (Math.atan2(mid[1] - center[1], mid[0] - center[0]) * 180) / Math.PI
+  const moving = r.state === 'sending' || r.state === 'resend'
   const label =
     nameOf(f.teams[r.from]!, l) +
     ' → ' +
@@ -110,21 +123,37 @@ function Road({
       <path className="id-hit" d={d} />
       <path className="id-base" d={d} />
       <path className="id-route" d={d} />
-      <g transform={'translate(' + center.join(' ') + ')'}>
-        {fail ? (
-          <g className="id-problem">
-            <circle r="2.15" />
-            <path d="M0 -1V.15M0 1v.01" />
-          </g>
-        ) : (
-          <path
-            className="id-direction"
-            transform={'rotate(' + angle + ')'}
-            d="M-1.18 -1.2 1.15 0 -1.18 1.2Z"
-          />
-        )}
-      </g>
+      {moving && <path className="id-flow" d={d} />}
     </g>
+  )
+}
+
+function RoutePin({ route: r, pos, hover }: { route: RouteView; pos: Point[]; hover: boolean }) {
+  const curve = path(pos[r.from]!, pos[r.to]!)
+  const midT = r.from === 3 && r.to === 5 ? 0.6 : 0.5
+  const center = point(curve, midT)
+  const next = point(curve, midT + 0.015)
+  const angle = (Math.atan2(next[1] - center[1], next[0] - center[0]) * 180) / Math.PI
+  const fail = r.state === 'repair' || r.state === 'verify'
+  return (
+    <span
+      aria-hidden="true"
+      className="id-route-pin"
+      data-state={r.state}
+      data-fail={fail}
+      data-hover={hover}
+      style={{ left: center[0] + '%', top: center[1] + '%' }}
+    >
+      {fail ? (
+        <b>!</b>
+      ) : r.state === 'accepted' ? (
+        <Icon name="check" size={10} />
+      ) : (
+        <svg viewBox="0 0 12 12" width="10" height="10" style={{ transform: 'rotate(' + angle + 'deg)' }}>
+          <path d="M3.2 2.2 9.4 6 3.2 9.8Z" fill="currentColor" />
+        </svg>
+      )}
+    </span>
   )
 }
 
@@ -132,7 +161,12 @@ function Cargo({ route: r, pos }: { route: RouteView; pos: Point[] }) {
   if (r.state !== 'sending' && r.state !== 'resend') return null
   const [x, y] = point(path(pos[r.from]!, pos[r.to]!), r.travel)
   return (
-    <span aria-hidden="true" className="id-cargo" style={{ left: x + '%', top: y + '%' }}>
+    <span
+      aria-hidden="true"
+      className="id-cargo"
+      data-resend={r.state === 'resend'}
+      style={{ left: x + '%', top: y + '%' }}
+    >
       <Icon name="package" size={13} />
     </span>
   )
@@ -148,6 +182,7 @@ function Place({ item, pos }: { item: TeamView; pos: Point }) {
       className="id-place"
       aria-pressed={item === team}
       data-project={item.id}
+      data-status={item.status}
       style={{ left: pos[0] + '%', top: pos[1] + '%' }}
       onClick={(e) => {
         send({ type: 'team', index: item.index })
@@ -204,8 +239,187 @@ function Place({ item, pos }: { item: TeamView; pos: Point }) {
   )
 }
 
+function StudioSolo() {
+  const { team, l, tr, t, f, send } = useDesk()
+  const b = briefs[team.id]
+  const tracks = team.tasks.slice(0, 3)
+  const badges = [
+    ['SCRIPT', tr('文案', 'Script')],
+    ['VISUAL', tr('分镜', 'Storyboard')],
+    ['MASTER', tr('成片', 'Cut & Audio')],
+  ] as const
+  const stageReady = tracks.filter((tk) => tk.status === 'done').length
+  const phaseLabel =
+    f.time >= team.approved
+      ? tr('试播通过', 'Phone preview passed')
+      : stageReady >= 2
+        ? tr('成片剪辑中', 'Compositing cut')
+        : stageReady >= 1
+          ? tr('绘制双杯分镜', 'Illustrating mugs')
+          : tr('撰写周末文案', 'Drafting copy')
+  return (
+    <div className="id-solo is-studio">
+      <div className="id-solo-head">
+        <img src={art[team.id]} alt="" />
+        <div>
+          <strong>{b.title[l]}</strong>
+          <p>{b.goal[l]}</p>
+          <div className="id-solo-progress">
+            <FacePile team={team} />
+            <div className="id-bar">
+              <i style={{ width: team.pc + '%' }} />
+            </div>
+            <b>{team.pc}%</b>
+          </div>
+        </div>
+      </div>
+
+      <div className="id-studio-monitor" data-phase={stageReady}>
+        <div className="id-studio-bar">
+          <span className="id-studio-rec">
+            <i />
+            {phaseLabel}
+          </span>
+          <span>1080×1920 · 24 fps</span>
+        </div>
+        <div className="id-studio-canvas">
+          <div className="id-mug-scene" aria-hidden="true">
+            <div className="id-mug is-coral">
+              <i />
+            </div>
+            <div className="id-mug is-sky">
+              <i />
+              <em>-50%</em>
+            </div>
+          </div>
+          <div className="id-studio-copy">
+            <small>{tr('周末限定 · 周六至周日', 'WEEKEND OFFER · SAT–SUN')}</small>
+            <b>{tr('马克杯第二件半价', '50% off your second mug')}</b>
+            <span>{b.rule[l]}</span>
+          </div>
+        </div>
+        <div className="id-studio-tracks">
+          {tracks.map((item, idx) => {
+            const badge = badges[idx] ?? badges[2]
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-pressed={t.key === item.key}
+                data-status={item.status}
+                onClick={() => send({ type: 'choose', key: item.key })}
+              >
+                <span className="id-track-tag">{badge[0]}</span>
+                <Avatar task={item} size={20} />
+                <span className="id-track-name">{item.name[l]} · {item.label[l]}</span>
+                <span className="id-track-meter">
+                  <i style={{ width: (item.status === 'done' ? 100 : item.pc) + '%' }} />
+                </span>
+                <code>{item.file}</code>
+                <StatusMark status={item.status} />
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function EngineeringSolo() {
+  const { team, l, tr, t, f, send, inspect } = useDesk()
+  const b = briefs[team.id]
+  const sample = ORDER_SERVICE_DIFFS[t.slot % ORDER_SERVICE_DIFFS.length]!
+  const verified = f.time >= team.approved
+  const reviewing = f.time >= team.review && !verified
+  const log = f.plan.events
+    .filter((e) => e.time <= f.time)
+    .slice(-2)
+    .reverse()
+  return (
+    <div className="id-solo is-dev">
+      <div className="id-solo-head">
+        <img src={art[team.id]} alt="" />
+        <div>
+          <strong>{b.title[l]}</strong>
+          <p>{b.goal[l]}</p>
+          <div className="id-solo-progress">
+            <FacePile team={team} />
+            <div className="id-bar">
+              <i style={{ width: team.pc + '%' }} />
+            </div>
+            <b>{team.pc}%</b>
+          </div>
+        </div>
+      </div>
+
+      <div className="id-solo-patch">
+        <div className="id-solo-patch-head">
+          <Icon name="code" size={15} />
+          <code>{t.file}</code>
+          <small>{t.ticket}</small>
+          <span className="id-spacer" />
+          <button
+            type="button"
+            className="id-solo-inspect"
+            title={tr('查看任务详情', 'Open task details')}
+            onClick={() => inspect(t.key)}
+          >
+            <Avatar task={t} size={19} />
+            <span>{t.name[l]}</span>
+          </button>
+        </div>
+        <div className="id-solo-code">
+          <div data-op="-">
+            <span>1</span>
+            <b>−</b>
+            <code>{highlightCode(sample[0], sample[2])}</code>
+          </div>
+          <div data-op="+">
+            <span>2</span>
+            <b>+</b>
+            <code>{highlightCode(sample[1], sample[2])}</code>
+          </div>
+        </div>
+      </div>
+
+      <div className="id-solo-bench" data-verified={verified} data-review={reviewing}>
+        <div className="id-bench-row">
+          <Icon name={verified ? 'check' : 'activity'} size={15} />
+          <b>{tr('连点幂等回归', 'Double-click idempotency')}</b>
+          <span className="id-spacer" />
+          <strong>
+            {verified
+              ? tr('2 次点击 → 1 笔订单', '2 clicks → 1 order')
+              : reviewing
+                ? tr('审查回归结果', 'Reviewing test')
+                : tr('验证幂等拦截中', 'Verifying guard')}
+          </strong>
+        </div>
+        {log.length > 0 && (
+          <div className="id-bench-events">
+            {log.map((e) => (
+              <button
+                type="button"
+                key={e.kind + e.time}
+                onClick={() => send({ type: 'choose', key: e.key })}
+                aria-pressed={t.key === e.key}
+              >
+                <i />
+                <span>{e.text[l]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Solo() {
   const { team, l, tr, t, f, send } = useDesk()
+  if (team.id === 'store-video') return <StudioSolo />
+  if (team.id === 'order-service') return <EngineeringSolo />
   const b = briefs[team.id]
   const log = f.plan.events
     .filter((e) => e.time <= f.time)
@@ -283,7 +497,13 @@ export function World() {
       <div className="id-section-head">
         <h3>
           <Icon name="globe" size={18} />
-          {tr('世界树', 'World tree')}
+          {f.teams.length === 1
+            ? f.teams[0]!.id === 'store-video'
+              ? tr('创作预览', 'Studio preview')
+              : f.teams[0]!.id === 'order-service'
+                ? tr('工程现场', 'Live engineering')
+                : tr('世界树', 'World tree')
+            : tr('世界树', 'World tree')}
         </h3>
         <span>
           {companies} {tr('家公司', companies === 1 ? 'company' : 'companies')} · {f.teams.length}{' '}
@@ -343,6 +563,9 @@ export function World() {
                 <Road key={r.file} route={r} pos={pos} hover={hover === r.file} setHover={setHover} />
               ))}
             </svg>
+            {f.routes.map((r) => (
+              <RoutePin key={'pin' + r.file} route={r} pos={pos} hover={hover === r.file} />
+            ))}
             {f.teams.map((item, i) => (
               <Place key={item.id} item={item} pos={pos[i]!} />
             ))}
@@ -352,11 +575,12 @@ export function World() {
             {route && (
               <div className="id-map-tip" aria-hidden="true">
                 <div>
-                  <Avatar task={f.byKey.get(route.source)!} size={25} />
+                  <Avatar task={f.byKey.get(route.source)!} size={24} />
                   {f.byKey.get(route.source)!.name[l]}
-                  <Icon name="arrow" size={17} />
-                  <Avatar task={f.byKey.get(route.target)!} size={25} />
+                  <Icon name="arrow" size={15} />
+                  <Avatar task={f.byKey.get(route.target)!} size={24} />
                   {f.byKey.get(route.target)!.name[l]}
+                  <code>{route.file}</code>
                 </div>
                 <span>
                   {route.name[l]} · {transitText[route.state][l]}

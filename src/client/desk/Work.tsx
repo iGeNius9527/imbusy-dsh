@@ -79,6 +79,11 @@ function Wires({ row, prev }: { row: TaskView[]; prev: TaskView[] }) {
           const x = ((j + 0.5) * 100) / count
           const top = index === 0 ? 0 : 30
           const selected = list.length > 3 ? list.some((i) => i.key === t.key) : t.key === a.key
+          const linked =
+            !selected &&
+            (list.length > 3
+              ? list.some((i) => t.up.includes(i.key) || t.down.includes(i.key))
+              : t.up.includes(a.key) || t.down.includes(a.key))
           const bend = x < 50 ? Math.min(x + 3, 50) : Math.max(x - 3, 50)
           return (
             <path
@@ -86,6 +91,7 @@ function Wires({ row, prev }: { row: TaskView[]; prev: TaskView[] }) {
               vectorEffect="non-scaling-stroke"
               data-lit={live}
               data-active={selected}
+              data-linked={linked}
               d={'M' + x + ' ' + top + ' Q' + x + ' 15 ' + bend + ' 15H50'}
             />
           )
@@ -257,7 +263,8 @@ function Card({ item, grouped }: { item: TaskView; grouped: boolean }) {
     >
       <span className="id-card-kind">
         <Icon name={icon} size={14} />
-        {f.plan.work && item.output ? item.output[l] : d.allProjects ? nameOf(team, l) : type[l]}
+        <span>{f.plan.work && item.output ? item.output[l] : d.allProjects ? nameOf(team, l) : type[l]}</span>
+        {!f.plan.work && <small className="id-ticket-code">{item.ticket}</small>}
         <i />
         <em data-priority={color}>{priority}</em>
       </span>

@@ -1,8 +1,38 @@
 import { useDesk, Icon, Avatar, formatTime, nameOf, num, StatusMark } from './parts.tsx'
+import { phases } from '../../core/desk/catalog.ts'
 import { kinds } from '../../core/desk/samples.ts'
+import { workflows } from '../../core/desk/workflows.ts'
 import { transitText, type TaskView } from '../../core/desk/frame.ts'
 import { CheckResult, FileExample } from './Development.tsx'
+import { ORDER_SERVICE_DIFFS } from './World.tsx'
+import { highlightCode } from './syntax.tsx'
 import { art } from './art.ts'
+
+function StageBar() {
+  const { f, team, t, l } = useDesk()
+  const group = team.id === 'store-video' ? 'studio' : team.id === 'order-service' ? 'dev' : 'shop'
+  const stages = f.plan.work
+    ? workflows[f.plan.work.spec.profile].steps.map((s) => s.stage[l])
+    : phases[group].map((p) => p[l])
+  return (
+    <div className="id-report-stages" aria-hidden="true">
+      {stages.map((label, idx) => {
+        const state =
+          idx < t.stage || (idx === t.stage && t.status === 'done')
+            ? 'done'
+            : idx === t.stage
+              ? 'current'
+              : 'next'
+        return (
+          <span key={idx} data-stage-state={state}>
+            <i>{state === 'done' ? <Icon name="check" size={9} /> : idx + 1}</i>
+            {label}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
 
 function Evidence() {
   const { team, t, l, f, tr } = useDesk()
@@ -12,16 +42,7 @@ function Evidence() {
   const film = team.id === 'store-video'
   const timing = t.spans.find((s) => s.kind === 'work' || s.kind === 'check')!
   const started = f.time >= timing.start
-  const diff = [
-    ['Submit twice → two orders', 'Submit twice → same order ID'],
-    ['let order = insert(cart)?;', 'let order = orders.find_or_create(key, cart)?;'],
-    ['return create(request)', 'return placeOnce(request.Key, request.Cart)'],
-    ['<button onClick={place}>', '<button disabled={pending} onClick={place}>'],
-    ['assert run.finished', 'assert len(run.orders_for(cart)) == 1'],
-    ['INDEX (created_at)', 'UNIQUE (buyer_id, checkout_key)'],
-    ['session.retry()', 'session.retry(checkout_key)'],
-    ['rows.push(order)', 'orders.try_emplace(checkout_key, order)'],
-  ][t.slot]
+  const diff = ORDER_SERVICE_DIFFS[t.slot % ORDER_SERVICE_DIFFS.length]
   return (
     <section className="id-proof">
       <h4>{tr('验收条件', 'Acceptance')}</h4>
@@ -34,10 +55,10 @@ function Evidence() {
       </p>
       {dev && started && diff && (
         <div className="id-diff">
-          <code>− {diff[0]}</code>
-          <code>+ {diff[1]}</code>
+          <code data-op="-">− {highlightCode(diff[0], diff[2])}</code>
+          <code data-op="+">+ {highlightCode(diff[1], diff[2])}</code>
           {f.time >= team.review && (
-            <code>
+            <code data-op="ok">
               {tr('连点回归', 'Double click')} · 2 {tr('次点击', 'clicks')} → 1 {tr('笔订单', 'order')}
             </code>
           )}
@@ -46,10 +67,13 @@ function Evidence() {
       {film && started && (
         <div className="id-film">
           <img src={art[team.id]} alt="" />
-          <span>
-            {tr('周末限定', 'This weekend')}
-            <b>{tr('马克杯第二件半价', '50% off your second mug')}</b>
-          </span>
+          <div>
+            <small>{tr('1080×1920 · 24 fps · 手机试播', '1080×1920 · 24 fps · Phone preview')}</small>
+            <span>
+              {tr('周末限定', 'This weekend')}
+              <b>{tr('马克杯第二件半价', '50% off your second mug')}</b>
+            </span>
+          </div>
         </div>
       )}
       {f.plan.batch &&
@@ -57,6 +81,14 @@ function Evidence() {
         team.inputs.length === 2 &&
         team.inputs.every((r) => r.state === 'accepted') && (
           <div className="id-tally">
+            <div className="id-tally-bar" aria-hidden="true">
+              <i style={{ width: (100 * f.plan.batch.packed) / f.plan.batch.total + '%' }} />
+              <i
+                style={{
+                  width: (100 * (f.plan.batch.reserved - f.plan.batch.packed)) / f.plan.batch.total + '%',
+                }}
+              />
+            </div>
             <b>
               {num(f.plan.batch.packed)} / {num(f.plan.batch.total)}
             </b>
@@ -156,6 +188,13 @@ function RouteEvidence() {
 export function Report() {
   const { l, f, t, tr, team } = useDesk()
   const b = team.brief
+  const history = t.spans
+    .flatMap((s) => [
+      { at: s.start, done: false, desc: tr('开始', 'Started') + ' · ' + s.title[l] },
+      { at: s.end, done: true, desc: tr('完成', 'Finished') + ' · ' + s.title[l] },
+    ])
+    .filter((e) => e.at <= f.time)
+    .reverse()
   return (
     <div key={t.key} className="id-report" data-status={t.status}>
       <header>
@@ -172,6 +211,7 @@ export function Report() {
         <div className="id-bar">
           <i style={{ width: t.pc + '%' }} />
         </div>
+        <StageBar />
         {t.reason[l] !== t.label[l] && <p>{t.reason[l]}</p>}
         <p>
           <Icon name="file" size={14} />
@@ -193,19 +233,13 @@ export function Report() {
       <Evidence />
       <section className="id-log">
         <h4>{tr('本轮工作记录', 'Activity this round')}</h4>
-        {t.spans
-          .flatMap((s) => [
-            { at: s.start, desc: tr('开始', 'Started') + ' · ' + s.title[l] },
-            { at: s.end, desc: tr('完成', 'Finished') + ' · ' + s.title[l] },
-          ])
-          .filter((e) => e.at <= f.time)
-          .reverse()
-          .map((e) => (
-            <p key={e.at + e.desc}>
-              <time>{formatTime(e.at)}</time>
-              {e.desc}
-            </p>
-          ))}
+        {history.map((e) => (
+          <p key={e.at + e.desc} data-done={e.done}>
+            <i aria-hidden="true" />
+            <time>{formatTime(e.at)}</time>
+            <span>{e.desc}</span>
+          </p>
+        ))}
         {t.spans.every((s) => s.start > f.time) && <p>{tr('还未开始', 'No activity yet')}</p>}
       </section>
     </div>

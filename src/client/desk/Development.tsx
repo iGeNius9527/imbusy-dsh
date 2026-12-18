@@ -4,6 +4,7 @@ import { softwareTask } from '../../core/desk/development.ts'
 import { kinds, projects } from '../../core/desk/samples.ts'
 import { Icon, Avatar, useDesk, PaneButton, Tool, formatTime } from './parts.tsx'
 import { art } from './art.ts'
+import { highlightCode } from './syntax.tsx'
 
 type Props = { run: Development }
 
@@ -61,8 +62,9 @@ export function FileExample({ run }: Props) {
   const { t, tr, l } = useDesk()
   const { patch } = softwareTask(run, t.slot)
   const [version, select] = useState<'diff' | 'before' | 'after'>('diff')
-  const compare =
-    patch.lines.some((line) => line.startsWith('-')) && patch.lines.some((line) => line.startsWith('+'))
+  const added = patch.lines.filter((line) => line.startsWith('+')).length
+  const removed = patch.lines.filter((line) => line.startsWith('-')).length
+  const compare = removed > 0 && added > 0
   const view = compare ? version : 'diff'
   const lines = patch.lines.filter(
     (line) => view === 'diff' || !line.startsWith(view === 'before' ? '+' : '-'),
@@ -72,6 +74,12 @@ export function FileExample({ run }: Props) {
       <div className="id-patch-meta">
         <Icon name="file" size={15} />
         <span title={patch.file}>{patch.file}</span>
+        {(added > 0 || removed > 0) && (
+          <small className="id-patch-stat" aria-hidden="true">
+            {added > 0 && <em data-stat="add">+{added}</em>}
+            {removed > 0 && <em data-stat="del">−{removed}</em>}
+          </small>
+        )}
         <small>{patch.language}</small>
         {compare && (
           <div
@@ -96,11 +104,12 @@ export function FileExample({ run }: Props) {
       <div className="id-patch-code" data-version={view}>
         {lines.map((line, index) => {
           const kind = /^[+-]/.test(line) ? line[0]! : ''
+          const raw = line.slice(kind.length)
           return (
             <div key={index} data-op={view === 'diff' ? kind : ''}>
               <span aria-hidden="true">{index + 1}</span>
               <b>{view === 'diff' ? kind : ''}</b>
-              <code>{line.slice(kind.length)}</code>
+              <code>{highlightCode(raw, patch.language)}</code>
             </div>
           )
         })}
@@ -174,6 +183,7 @@ export function CheckResult({ run }: Props) {
     </div>
   )
 }
+
 export function DevelopmentOverview({ run }: Props) {
   const { team, t, tr, inspect, l, open } = useDesk()
   const project = projects[run.stack]

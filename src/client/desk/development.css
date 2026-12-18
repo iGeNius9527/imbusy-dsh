@@ -220,6 +220,22 @@
   color: var(--muted);
   flex: none;
 }
+.id-patch-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font:
+    11px/1.3 ui-monospace,
+    'SFMono-Regular',
+    monospace;
+  font-weight: 620;
+}
+.id-patch-stat em[data-stat='add'] {
+  color: var(--green);
+}
+.id-patch-stat em[data-stat='del'] {
+  color: var(--red);
+}
 .id-patch-code {
   padding: 8px 0;
   user-select: text;
@@ -297,7 +313,16 @@
   color: var(--normal);
   font-size: 12px;
   margin: 6px 0 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--wash);
+  border: 1px solid var(--line);
   user-select: text;
+}
+.id-build-results > code::before {
+  content: '$ ';
+  color: var(--muted);
+  user-select: none;
 }
 .id-build-results > section {
   padding: 10px 0;
@@ -420,7 +445,7 @@
 /* Keep the import retry and disclosure in view in the desktop's 820px window. */
 @container id-desk (max-height:860px) {
   .id-dev-content {
-    gap: 9px;
+    gap: 8px;
     padding-top: 0;
   }
   .id-dev-project img {
@@ -432,7 +457,11 @@
     padding-block: 7px;
   }
   .id-build-results {
-    padding-block: 10px 4px;
+    padding-block: 9px 4px;
+  }
+  .id-build-results > code {
+    margin: 5px 0 9px;
+    padding-block: 4px;
   }
 }
 @container id-desk (max-height:750px) {

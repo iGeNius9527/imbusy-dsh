@@ -1,13 +1,11 @@
 # imbusy workspace
 
-Follow fictional teams on a miniature map, trace dependencies in the story tree and open the same ticket on a Kanban board. All five demonstrations run locally without model calls, real messages, orders or command execution.
+Follow fictional teams across a 3D miniature map, trace causal dependencies in the Story tree and inspect the same ticket on a Kanban board. Single-project demos open a multi-track video preview monitor or a live syntax-highlighted code stage. All five demonstrations and My work templates run offline without model calls, real messages, orders or command execution.
 
-- Open imbusy in the left navigation. In a conversation, open the right sidebar and select imbusy workspace.
-- Use the scene selector for a store video, a software fix, parallel teams, a stock handoff or a four-company fulfillment run.
-- Select Timeline to jump to a moment. In the fulfillment scenario, click the round and then an order number to trace it.
-- Select a task, press Space to pause and press `b` to switch views. Double-click a card to inspect evidence. Click a route to trace its affected order.
-- Choose My work (`L`) → Software development → Rust → Bug fix. Select Fix and press `b` to see the sample patch. Select Retry and Handoff to inspect the outcome. Optionally drop a Git project. Only top-level names are matched. Source and branches stay private.
-- My work also offers six batch workflows. Choose a batch size or import a checklist, then press Enter to inspect the last 90 seconds. Only a confirmed save writes one plain-text plan to local storage.
-- In Settings, choose English or Chinese, appearance, energy saver, cycling or 1–24 people per team. The classic views remain available there.
-
-For a quick tour, choose Order system upgrade. Select Leo's fix and press `>` to find a downstream task. Press `?` for controls.
+- Open **imbusy** in the left navigation, or open the right sidebar in a conversation and select **imbusy workspace**.
+- Use the scene selector (`e`) for **Store video**, **Order system upgrade**, **Shop preparations**, **Reserve stock** or **From order to delivery**.
+- Select **Timeline** to jump to key incidents. In `rush`, click **Round 1** and open order `0001` to trace its duplicate payment receipt and replacement tracking ID across all six stations.
+- Click a task, press `Space` to pause and press `b` to switch between Explore and Kanban on the exact same ticket. Double-click a card (`Enter` or `z`) to inspect its five-stage lifecycle, handoff receipts and acceptance evidence.
+- Open **My work** (`L`) → **Software development → Rust → Bug fix**. Click **Fix** and press `b` to inspect syntax-highlighted patches (`Before / Diff / After`), then check **Retry** and **Handoff**. Dropping a Git folder matches only top-level names—source files and `.git` stay closed.
+- **My work** also includes six batch workflows. Adjust the batch quantity or import a 1–24 item checklist (`T`), then press `Enter` to scrub the last 90 simulated seconds. Only a confirmed save writes one plain-text plan locally.
+- In **Settings** (`s`), switch between English and Chinese (`I`), light and dark themes (`d`), 1–24 agents per project, energy saver or classic studio views.

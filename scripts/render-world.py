@@ -1,310 +1,644 @@
-"""Rebuild the original miniature illustrations with Blender 5 in background mode.
-Usage: blender -b -t 6 -P scripts/render-world.py [-- order-hub pay-guard ...]
+"""Rebuild the miniature architectural dioramas and 3D character portraits with Blender 5 Cycles.
+Usage: blender -b --factory-startup -t 6 -P scripts/render-world.py [-- order-hub pay-guard ... people]
 This is an art source, not a build or runtime dependency.
 """
 import bpy, math, os, sys
 from mathutils import Vector
 from math import pi, sin, cos
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../src/client/desk/art'))
 os.makedirs(ROOT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
+
 scene = bpy.context.scene
-scene.render.engine='CYCLES'
-scene.cycles.samples=32
-scene.cycles.use_denoising=True
-scene.cycles.max_bounces=6
-scene.render.film_transparent=True
-scene.render.resolution_percentage=100
-scene.render.image_settings.file_format='WEBP'
-scene.render.image_settings.quality=95
-scene.render.image_settings.color_mode='RGBA'
-scene.view_settings.view_transform='AgX'
-scene.view_settings.look='AgX - Medium High Contrast'
-scene.view_settings.exposure=-0.55
-scene.world=bpy.data.worlds.new("Softbox")
-scene.world.use_nodes=True
-scene.world.node_tree.nodes['Background'].inputs[0].default_value=(0.80,0.87,1.,1.)
-scene.world.node_tree.nodes['Background'].inputs[1].default_value=.80
+scene.render.engine = 'CYCLES'
+scene.cycles.samples = 64
+scene.cycles.use_denoising = True
+scene.cycles.max_bounces = 8
+scene.cycles.glossy_bounces = 4
+scene.cycles.transmission_bounces = 6
+scene.render.film_transparent = True
+scene.render.resolution_percentage = 100
+scene.render.image_settings.file_format = 'WEBP'
+scene.render.image_settings.quality = 92
+scene.render.image_settings.color_mode = 'RGBA'
+scene.view_settings.view_transform = 'AgX'
+scene.view_settings.look = 'AgX - Medium High Contrast'
+scene.view_settings.exposure = -0.42
+
+# Enable Apple Metal GPU acceleration when available, falling back cleanly to CPU.
+try:
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    for backend in ('METAL', 'CUDA', 'OPTIX', 'HIP'):
+        try:
+            prefs.compute_device_type = backend
+            prefs.get_devices()
+            if any(d.type == backend for d in prefs.devices):
+                for d in prefs.devices:
+                    d.use = True
+                scene.cycles.device = 'GPU'
+                break
+        except Exception:
+            continue
+except Exception:
+    pass
+
+world = bpy.data.worlds.new('StudioWorld')
+scene.world = world
+world.use_nodes = True
+bg = next(n for n in world.node_tree.nodes if n.type == 'BACKGROUND')
+bg.inputs[0].default_value = (0.84, 0.90, 1.0, 1.0)
+bg.inputs[1].default_value = 0.88
+
 bpy.ops.object.camera_add()
 cam = scene.camera = bpy.context.object
-cam.data.type='ORTHO'
+cam.data.type = 'ORTHO'
+
+
 def camera(pos, target, scale, w, h):
-    scene.render.resolution_x=w
-    scene.render.resolution_y=h
-    cam.location=pos
-    cam.rotation_euler=(Vector(target)-Vector(pos)).to_track_quat('-Z','Y').to_euler()
-    cam.data.ortho_scale=scale
-def lamp(pos, power, size, color):
-    bpy.ops.object.light_add(type='AREA',location=pos)
-    obj=bpy.context.object
-    obj.data.energy=power
-    obj.data.color=color
-    obj.data.shape='DISK'
-    obj.data.size=size
-    obj.rotation_euler=(Vector((0,0,1))-Vector(pos)).to_track_quat('-Z','Y').to_euler()
-lamp((-4,-6,9),1080,5,(1,0.94,0.85))
-lamp((4,3,7),900,4,(0.80,0.89,1.))
-lamp((2,-4,1),80,4,(1,1,1))
-mats={}
-def mat(s):
-    if s in mats:return mats[s]
-    m=mats[s]=bpy.data.materials.new(s)
-    m.use_nodes=True
-    shader=m.node_tree.nodes['Principled BSDF']
-    shader.inputs['Base Color'].default_value=tuple((int(s[i:i+2],16)/255.)**2.2 for i in [0,2,4])+(1,)
-    shader.inputs['Roughness'].default_value=0.30
-    if s==silver: shader.inputs['Metallic'].default_value=0.60
+    scene.render.resolution_x = w
+    scene.render.resolution_y = h
+    cam.location = pos
+    cam.rotation_euler = (Vector(target) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.ortho_scale = scale
+
+
+def lamp(pos, power, size, color, aim=(0, 0, 1)):
+    bpy.ops.object.light_add(type='AREA', location=pos)
+    obj = bpy.context.object
+    obj.data.energy = power
+    obj.data.color = color
+    obj.data.shape = 'DISK'
+    obj.data.size = size
+    obj.rotation_euler = (Vector(aim) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
+
+
+# Three-point studio softbox + cool rim light for crisp dimensional separation
+lamp((-4.4, -6.2, 9.4), 1150, 5.4, (1.0, 0.95, 0.88))
+lamp((4.6, 3.2, 7.2), 860, 4.4, (0.80, 0.89, 1.0))
+lamp((-3.8, 5.2, 5.5), 420, 3.6, (0.90, 0.95, 1.0))
+lamp((2.0, -4.4, 1.2), 95, 4.2, (1.0, 0.98, 0.96))
+
+white = 'FCFDFF'
+ivory = 'FFF4E8'
+pale = 'DFE8FA'
+slate = '26334D'
+silver = 'B4C2D6'
+chrome = 'DCE5F2'
+dark = '162944'
+obsidian = '0F1726'
+black = '182030'
+glass = '1E4E8C'
+sky = '5CC0FF'
+aqua = '14A8A8'
+mint = '45DFC8'
+cobalt = '1D56E8'
+blue = '3282FF'
+yellow = 'FFB11A'
+gold = 'F6C445'
+warm_glow = 'FFE3A8'
+orange = 'FF6B1A'
+coral = 'E83842'
+rose = 'FF726F'
+sand = 'E29849'
+kraft = 'D4883E'
+tape = 'FFE09E'
+purple = '7A52EB'
+lilac = 'B39BFF'
+green = '3CCB66'
+forest = '128568'
+terracotta = 'B86B4B'
+asphalt = '232D3F'
+
+mats = {}
+
+
+def srgb_to_linear(hex_code):
+    return tuple((int(hex_code[i : i + 2], 16) / 255.0) ** 2.2 for i in (0, 2, 4))
+
+
+def set_in(node, name, val):
+    if name in node.inputs:
+        node.inputs[name].default_value = val
+
+
+def mat(s, kind='arch'):
+    key = f'{s}:{kind}'
+    if key in mats:
+        return mats[key]
+    m = mats[key] = bpy.data.materials.new(key)
+    m.use_nodes = True
+    shader = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    rgb = srgb_to_linear(s)
+    set_in(shader, 'Base Color', rgb + (1.0,))
+
+    if kind == 'metal':
+        set_in(shader, 'Metallic', 0.84)
+        set_in(shader, 'Roughness', 0.22)
+    elif kind == 'glass':
+        set_in(shader, 'Roughness', 0.06)
+        set_in(shader, 'Transmission Weight', 0.28)
+        set_in(shader, 'Coat Weight', 0.90)
+        set_in(shader, 'Coat Roughness', 0.04)
+        set_in(shader, 'IOR', 1.50)
+    elif kind == 'gloss':
+        set_in(shader, 'Roughness', 0.16)
+        set_in(shader, 'Coat Weight', 0.60)
+        set_in(shader, 'Coat Roughness', 0.08)
+    elif kind == 'glow':
+        set_in(shader, 'Roughness', 0.20)
+        set_in(shader, 'Emission Color', rgb + (1.0,))
+        set_in(shader, 'Emission Strength', 1.85)
+    elif kind == 'soft_glow':
+        set_in(shader, 'Roughness', 0.25)
+        set_in(shader, 'Emission Color', rgb + (1.0,))
+        set_in(shader, 'Emission Strength', 0.85)
+    elif kind == 'skin':
+        set_in(shader, 'Roughness', 0.46)
+        set_in(shader, 'Subsurface Weight', 0.36)
+        set_in(shader, 'Subsurface Scale', 0.055)
+        set_in(shader, 'Subsurface Radius', (1.0, 0.46, 0.30))
+        set_in(shader, 'Coat Weight', 0.05)
+    elif kind == 'fabric':
+        set_in(shader, 'Roughness', 0.68)
+        set_in(shader, 'Sheen Weight', 0.48)
+        set_in(shader, 'Sheen Roughness', 0.42)
+    elif kind == 'hair':
+        set_in(shader, 'Roughness', 0.38)
+        set_in(shader, 'Anisotropic', 0.30)
+        set_in(shader, 'Coat Weight', 0.14)
+        set_in(shader, 'Coat Roughness', 0.24)
+    elif kind == 'rubber':
+        set_in(shader, 'Roughness', 0.72)
+    else:
+        if s in (silver, chrome):
+            set_in(shader, 'Metallic', 0.68)
+            set_in(shader, 'Roughness', 0.24)
+        elif s == glass:
+            set_in(shader, 'Roughness', 0.08)
+            set_in(shader, 'Coat Weight', 0.80)
+        else:
+            set_in(shader, 'Roughness', 0.36)
+            set_in(shader, 'Coat Weight', 0.10)
+            set_in(shader, 'Coat Roughness', 0.22)
     return m
-white='FCFCFF'; pale='DCE6FB'; silver='A7B6CB'; dark='183455'; black='1B2435'
-glass='225593'; sky='55B8FF'; aqua='17ADAC'; mint='43D7C4'; cobalt='1953E4'; blue='3082FF'
-yellow='FFAD13'; orange='FF6918'; coral='E43239'; rose='FF6D69'; sand='E79944'
-purple='7950E6'; lilac='AD92FF'; green='48C55B'; forest='13886B'
-def finish(c,r=(0,0,0),bevel=0,smooth=True):
-    o=bpy.context.object
-    o.rotation_euler=r
-    o.data.materials.append(mat(c))
+
+
+def finish(c, r=(0, 0, 0), bevel=0, smooth=True, kind='arch'):
+    o = bpy.context.object
+    o.rotation_euler = r
+    o.data.materials.append(mat(c, kind))
     if smooth:
-        for p in o.data.polygons: p.use_smooth=True
+        for p in o.data.polygons:
+            p.use_smooth = True
     if bevel:
-        m=o.modifiers.new('Rounded edges','BEVEL')
-        m.width=bevel
-        m.segments=4
-        m.harden_normals=True
-        o.modifiers.new('Face normals','WEIGHTED_NORMAL')
+        mod = o.modifiers.new('Rounded edges', 'BEVEL')
+        mod.width = bevel
+        mod.segments = 4
+        mod.harden_normals = True
+        o.modifiers.new('Face normals', 'WEIGHTED_NORMAL')
     return o
-def box(p,d,c,b=.04,r=(0,0,0)):
-    bpy.ops.mesh.primitive_cube_add(size=1,location=p)
-    bpy.context.object.dimensions=d
-    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-    return finish(c,r,min(b,min(d)*.495),False)
-def dot(p,d,c,r=(0,0,0)):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=20,radius=1,location=p)
-    bpy.context.object.scale=(d,d,d) if isinstance(d,(float,int)) else d
-    return finish(c,r)
-def cyl(p,rad,h,c,r=(0,0,0),b=.02):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=48,radius=rad,depth=h,location=p)
-    return finish(c,r,min(b,h*.45,rad*.45))
-def ring(p,rad,th,c,r=(pi/2,0,0)):
-    bpy.ops.mesh.primitive_torus_add(major_radius=rad,minor_radius=th,location=p,major_segments=48,minor_segments=14)
-    return finish(c,r)
-def line(a,b,rad,c):
-    v=Vector(a)-Vector(b)
-    cyl((Vector(a)+Vector(b))*.5,rad,v.length,c,v.to_track_quat('Z','Y').to_euler())
-def tree(x,y,s=1):
-    cyl((x,y,.28*s),.067*s,.54*s,'96684A')
-    dot((x,y,.72*s),(.32*s,.32*s,.49*s),forest)
-    dot((x-.065*s,y-.05*s,.88*s),(.29*s,.29*s,.38*s),green)
-def parcel(x,y,z=0,s=1):
-    box((x,y,z+.29*s),(.74*s,.67*s,.58*s),sand,.045*s)
-    box((x,y,z+.30*s),(.155*s,.68*s,.59*s),'FFD68D')
-    box((x+.20*s,y-.338*s,z+.36*s),(.17*s,.018*s,.13*s),white)
-def base(c):
-    box((0,0,-.16),(4.55,4.12,.34),c,.165)
-    box((0,0,-.015),(4.56,4.13,.17),pale,.08)
-    box((0,0,.048),(4.48,4.06,.11),white,.053)
+
+
+def box(p, d, c, b=0.04, r=(0, 0, 0), kind='arch'):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=p)
+    bpy.context.object.dimensions = d
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    return finish(c, r, min(b, min(d) * 0.495), False, kind)
+
+
+def dot(p, d, c, r=(0, 0, 0), kind='arch'):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=36, ring_count=24, radius=1, location=p)
+    bpy.context.object.scale = (d, d, d) if isinstance(d, (float, int)) else d
+    return finish(c, r, 0, True, kind)
+
+
+def cyl(p, rad, h, c, r=(0, 0, 0), b=0.02, kind='arch', verts=48):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=rad, depth=h, location=p)
+    return finish(c, r, min(b, h * 0.45, rad * 0.45), True, kind)
+
+
+def ring(p, rad, th, c, r=(pi / 2, 0, 0), kind='arch'):
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=rad, minor_radius=th, location=p, major_segments=52, minor_segments=16
+    )
+    return finish(c, r, 0, True, kind)
+
+
+def line(a, b, rad, c, kind='arch'):
+    v = Vector(a) - Vector(b)
+    return cyl(
+        (Vector(a) + Vector(b)) * 0.5,
+        rad,
+        v.length,
+        c,
+        v.to_track_quat('Z', 'Y').to_euler(),
+        min(0.015, rad * 0.35),
+        kind,
+    )
+
+
+def tree(x, y, s=1.0):
+    # Ceramic planter pot + soil rim + sculpted layered canopy
+    cyl((x, y, 0.14 * s), 0.19 * s, 0.22 * s, terracotta, b=0.03 * s)
+    ring((x, y, 0.24 * s), 0.18 * s, 0.032 * s, white, (0, 0, 0))
+    cyl((x, y, 0.38 * s), 0.062 * s, 0.42 * s, '7D533B')
+    dot((x, y, 0.78 * s), (0.33 * s, 0.33 * s, 0.48 * s), forest)
+    dot((x - 0.075 * s, y - 0.06 * s, 0.95 * s), (0.27 * s, 0.27 * s, 0.36 * s), green)
+    dot((x + 0.08 * s, y + 0.05 * s, 0.68 * s), (0.21 * s, 0.21 * s, 0.26 * s), mint)
+
+
+def parcel(x, y, z=0.0, s=1.0):
+    box((x, y, z + 0.29 * s), (0.74 * s, 0.67 * s, 0.58 * s), sand, 0.048 * s)
+    box((x, y, z + 0.30 * s), (0.15 * s, 0.682 * s, 0.592 * s), tape, 0.018 * s)
+    box((x + 0.19 * s, y - 0.34 * s, z + 0.37 * s), (0.19 * s, 0.02 * s, 0.14 * s), white, 0.008 * s)
+    box((x + 0.19 * s, y - 0.348 * s, z + 0.35 * s), (0.12 * s, 0.012 * s, 0.03 * s), dark, 0.004 * s)
+
+
+def base(c, pad_color=white):
+    box((0, 0, -0.17), (4.60, 4.16, 0.34), c, 0.17, kind='gloss')
+    box((0, 0, -0.02), (4.58, 4.14, 0.17), pale, 0.085)
+    box((0, 0, 0.052), (4.46, 4.02, 0.11), pad_color, 0.055)
+
+
 def shop():
     base(coral)
-    box((0,.32,1.19),(3.25,2.37,2.3),'FFEDDE',.14)
-    box((0,.32,2.36),(3.53,2.62,.26),coral,.105)
-    box((0,.34,2.49),(3.18,2.26,.075),rose)
-    box((.8,-.88,.94),(.85,.16,1.79),dark)
-    box((.8,-.985,.98),(.68,.065,1.57),sky)
-    dot((.58,-1.04,.85),.064,yellow)
-    box((-.63,-.93,1.04),(1.53,.17,1.33),glass,.085)
-    for x in [-1.0,-.26]:box((x,-1.03,1.15),(.68,.10,.97),sky)
-    box((-.63,-1.06,.36),(1.68,.38,.16),coral)
-    for y in [-.27,.48,1.05]: box((1.626,y,1.38),(.10,.4,1.1),glass)
+    # Main boutique building with cornice & rooftop parapet
+    box((0, 0.32, 1.20), (3.28, 2.38, 2.32), ivory, 0.13)
+    box((0, 0.32, 2.38), (3.56, 2.64, 0.25), coral, 0.10, kind='gloss')
+    box((0, 0.34, 2.52), (3.22, 2.28, 0.08), rose, 0.03)
+    # Framed boutique door with warm glass & brass handle
+    box((0.82, -0.88, 0.96), (0.88, 0.17, 1.82), dark, 0.04)
+    box((0.82, -0.96, 0.99), (0.70, 0.05, 1.60), warm_glow, 0.02, kind='soft_glow')
+    box((0.82, -0.99, 0.99), (0.70, 0.03, 1.60), sky, 0.01, kind='glass')
+    dot((0.57, -1.04, 0.88), 0.065, gold, kind='metal')
+    box((0.82, -1.16, 0.115), (0.86, 0.36, 0.035), coral, 0.015)
+    # Warm illuminated storefront display window
+    box((-0.64, -0.92, 1.06), (1.56, 0.18, 1.36), dark, 0.07)
+    for x in (-1.01, -0.27):
+        box((x, -0.99, 1.15), (0.67, 0.05, 0.98), warm_glow, 0.02, kind='soft_glow')
+        box((x, -1.03, 1.15), (0.67, 0.04, 0.98), sky, 0.015, kind='glass')
+    box((-0.64, -1.07, 0.37), (1.72, 0.40, 0.16), coral, 0.05, kind='gloss')
+    # Side windows with warm glow
+    for y in (-0.27, 0.48, 1.08):
+        box((1.63, y, 1.38), (0.11, 0.42, 1.12), dark, 0.03)
+        box((1.67, y, 1.38), (0.04, 0.34, 0.98), sky, 0.01, kind='glass')
+    # Striped scalloped awning + brushed metal bar
+    cyl((0, -0.88, 2.28), 0.038, 3.38, chrome, (0, pi / 2, 0), kind='metal')
     for i in range(9):
-        c=coral if i%2==0 else white
-        x=(i-4)*.38
-        box((x,-1.105,2.09),(.389,.98,.17),c,.05,(.48,0,0))
-        cyl((x,-1.496,1.88),.19,.17,c,(pi/2,0,0))
-    box((0,-.18,2.78),(1.1,.56,.92),coral,.13)
-    ring((0,-.18,3.27),.245,.068,white)
-    tree(1.82,1.19,1.08); tree(-1.85,-1.36,.82)
-    parcel(1.58,-1.34,.1,.97); parcel(1.04,-1.73,.1,.66)
+        c = coral if i % 2 == 0 else white
+        x = (i - 4) * 0.38
+        box((x, -1.12, 2.10), (0.386, 0.98, 0.16), c, 0.048, (0.48, 0, 0), kind='gloss')
+        cyl((x, -1.51, 1.89), 0.188, 0.16, c, (pi / 2, 0, 0), kind='gloss')
+    # Rooftop boutique shopping-bag sign
+    box((0, -0.16, 2.82), (1.14, 0.56, 0.94), coral, 0.14, kind='gloss')
+    box((0, -0.445, 2.80), (0.62, 0.04, 0.14), warm_glow, 0.015, kind='glow')
+    ring((0, -0.16, 3.32), 0.24, 0.066, white, kind='gloss')
+    tree(1.82, 1.20, 1.04)
+    tree(-1.84, -1.34, 0.84)
+    parcel(1.56, -1.34, 0.10, 0.96)
+    parcel(1.02, -1.71, 0.10, 0.66)
+
+
 def bank():
     base(blue)
-    box((0,-.05,.23),(3.6,3.31,.25),pale)
-    box((0,.04,.44),(3.38,2.88,.22),white)
-    box((0,.31,1.28),(2.95,1.76,1.87),glass)
-    for x in [-1.28,-.455,.455,1.28]:
-        cyl((x,-1.02,1.34),.213,1.71,white)
-        for z in [.62,2.07]:box((x,-1.02,z),(.58,.58,.2),pale)
-    for y in [-.22,.48,1.05]:
-        box((1.475,y,1.37),(.14,.34,1.60),white)
-    box((0,.02,2.22),(3.47,2.85,.28),white)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=3,radius=1,depth=2.88,location=(0,0,2.625))
-    o=bpy.context.object
-    o.scale=(1.97,.68,1)
-    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-    finish(cobalt,(pi/2,0,0),.055,False)
-    for x,sign in [(-.9,-1),(.9,1)]:
-        box((x,0,2.86),(2.19,3.08,.155),blue,.06,(0,.49*sign,0))
-    cyl((0,-1.535,2.735),.35,.12,yellow,(pi/2,0,0))
-    ring((0,-1.61,2.735),.239,.037,'FFDE67')
-    for x in [-1.88,1.88]:tree(x,-.54,.86)
+    # Stepped marble podium
+    box((0, -0.05, 0.22), (3.68, 3.36, 0.24), pale, 0.06)
+    box((0, 0.03, 0.43), (3.44, 2.94, 0.22), white, 0.05)
+    # Deep sapphire glass hall + warm interior lobby + central brass double doors
+    box((0, 0.30, 1.30), (2.98, 1.80, 1.88), glass, 0.06, kind='glass')
+    box((0, -0.58, 1.06), (0.86, 0.12, 1.34), dark, 0.03)
+    for dx in (-0.19, 0.19):
+        box((dx, -0.63, 1.04), (0.33, 0.05, 1.20), warm_glow, 0.015, kind='soft_glow')
+        cyl((dx * 0.42, -0.67, 0.98), 0.022, 0.24, gold, kind='metal')
+    # Classical columns with bases & capitals
+    for x in (-1.28, -0.45, 0.45, 1.28):
+        cyl((x, -1.02, 1.34), 0.21, 1.72, white, b=0.02)
+        for z in (0.60, 2.08):
+            box((x, -1.02, z), (0.56, 0.56, 0.19), pale, 0.04)
+    for y in (-0.22, 0.48, 1.06):
+        box((1.49, y, 1.36), (0.15, 0.34, 1.62), white, 0.03)
+    # Entablature & precision-sealed gable roof with ridge cap
+    box((0, 0.02, 2.23), (3.52, 2.90, 0.27), white, 0.06)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=3, radius=1, depth=2.92, location=(0, 0.02, 2.64))
+    o = bpy.context.object
+    o.scale = (1.98, 0.68, 1)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    finish(cobalt, (pi / 2, 0, 0), 0.055, False)
+    for x, sign in ((-0.84, -1), (0.84, 1)):
+        box((x, 0.02, 2.86), (2.22, 3.12, 0.17), blue, 0.055, (0, 0.49 * sign, 0), kind='gloss')
+    cyl((0, 0.02, 3.22), 0.105, 3.11, blue, (pi / 2, 0, 0), 0.03, kind='gloss')
+    # Brushed gold coin/vault crest on pediment
+    cyl((0, -1.48, 2.74), 0.36, 0.13, gold, (pi / 2, 0, 0), kind='metal')
+    ring((0, -1.55, 2.74), 0.25, 0.04, 'FFE885', kind='metal')
+    box((0, -1.56, 2.74), (0.11, 0.05, 0.26), white, 0.02, kind='gloss')
+    for x in (-1.86, 1.86):
+        tree(x, -0.56, 0.86)
+
+
 def warehouse(stock):
-    c,d=(aqua,mint) if stock else (orange,yellow)
+    c, d = (aqua, mint) if stock else (orange, yellow)
     base(c)
-    box((-.11,.40,1.13),(3.30,2.31,2.13),white,.095)
-    box((-.11,.40,2.22),(3.58,2.58,.30),c,.10)
+    box((-0.10, 0.40, 1.14), (3.34, 2.34, 2.16), white, 0.095)
+    box((-0.10, 0.40, 2.24), (3.60, 2.60, 0.29), c, 0.10, kind='gloss')
     for i in range(8):
-        box((-1.53+i*.407,.40,2.38),(.14,2.30,.08),d)
-    for y in [-.39,.22,.83,1.34]:
-        box((1.56,y,1.16),(.13,.35,.78),glass)
-        box((1.604,y,1.16),(.08,.37,.084),white)
+        box((-1.52 + i * 0.405, 0.40, 2.40), (0.14, 2.30, 0.08), d, 0.025, kind='gloss')
+    for y in (-0.38, 0.22, 0.82, 1.34):
+        box((1.57, y, 1.18), (0.12, 0.36, 0.80), dark, 0.025)
+        box((1.61, y, 1.18), (0.04, 0.30, 0.68), sky, 0.01, kind='glass')
+        box((1.62, y, 1.18), (0.06, 0.36, 0.07), white, 0.015)
     if stock:
-        box((-.10,-.81,1.03),(2.80,.18,1.91),dark)
-        for z in [.18,.76,1.34,1.9]:
-            box((-.10,-.94,z),(2.82,.40,.085),aqua)
-            if z<1.8:
-                for x in [-1.14,-.51,.17,.87]:parcel(x,-.97,z+.05,.776)
-        for x in [-.78,.59]:box((x,-1.13,1.04),(.10,.11,1.84),mint)
-        box((-.98,.49,2.51),(.80,.74,.20),white)
+        box((-0.10, -0.80, 1.04), (2.82, 0.20, 1.92), dark, 0.03)
+        for z in (0.18, 0.76, 1.34, 1.90):
+            box((-0.10, -0.94, z), (2.84, 0.42, 0.085), aqua, 0.025, kind='gloss')
+            if z < 1.8:
+                for x in (-1.14, -0.51, 0.17, 0.87):
+                    parcel(x, -0.97, z + 0.05, 0.77)
+        for x in (-1.46, -0.78, 0.59, 1.26):
+            box((x, -1.13, 1.04), (0.09, 0.11, 1.86), mint, 0.02, kind='gloss')
+        dot((1.26, -1.18, 1.96), 0.075, green, kind='glow')
+        box((-0.96, 0.48, 2.52), (0.84, 0.76, 0.22), white, 0.05)
+        cyl((-0.96, 0.48, 2.65), 0.24, 0.06, silver, kind='metal')
     else:
-        box((-.64,-.80,.98),(1.82,.23,1.72),dark)
-        for i in range(4):box((-.64,-.96,1.83-.18*i),(1.87,.15,.18),silver)
-        box((.95,-.80,.99),(.69,.18,1.75),c)
-        box((.95,-.91,1.32),(.51,.12,.56),glass)
-        box((-.05,-1.27,.31),(.74,1.51,.31),dark)
+        # Loading bay with brushed metal sectional shutter + illuminated scanner arch over roller conveyor
+        box((-0.64, -0.80, 0.99), (1.84, 0.24, 1.74), dark, 0.03)
+        for i in range(4):
+            box((-0.64, -0.96, 1.84 - 0.18 * i), (1.88, 0.14, 0.17), chrome, 0.03, kind='metal')
+        box((0.96, -0.80, 1.00), (0.70, 0.18, 1.76), c, 0.04, kind='gloss')
+        box((0.96, -0.90, 1.32), (0.50, 0.08, 0.56), warm_glow, 0.02, kind='soft_glow')
+        box((0.96, -0.93, 1.32), (0.50, 0.04, 0.56), sky, 0.01, kind='glass')
+        # Roller conveyor & barcode scanner portal
+        box((-0.06, -1.28, 0.31), (0.76, 1.54, 0.31), slate, 0.05)
         for i in range(9):
-            cyl((-.05,-.63-.16*i,.46),.064,.78,silver,(0,pi/2,0))
-        parcel(-.05,-1.34,.51,.81)
-        for i in [0,1]:box((.26+i*.59,.58,2.55),(.53,.87,.31),white)
-    tree(1.87,1.25,.94)
-    parcel(1.42,-1.32,.10,1);parcel(.87,-1.58,.1,.65);parcel(1.42,-1.32,.69,.75)
-    parcel(-1.51,-1.51,.1,.94)
+            cyl((-0.06, -0.63 - 0.16 * i, 0.47), 0.062, 0.78, chrome, (0, pi / 2, 0), kind='metal')
+        box((-0.06, -0.92, 0.88), (0.88, 0.14, 0.86), dark, 0.04)
+        box((-0.06, -0.92, 0.78), (0.68, 0.18, 0.68), obsidian, 0.02)
+        box((-0.06, -1.00, 1.24), (0.46, 0.05, 0.06), green, 0.015, kind='glow')
+        parcel(-0.06, -1.38, 0.51, 0.80)
+        for i in (0, 1):
+            box((0.26 + i * 0.60, 0.58, 2.55), (0.54, 0.88, 0.30), white, 0.05)
+    tree(1.86, 1.24, 0.94)
+    parcel(1.42, -1.32, 0.10, 0.98)
+    parcel(0.86, -1.58, 0.10, 0.65)
+    parcel(1.42, -1.32, 0.68, 0.75)
+    parcel(-1.52, -1.50, 0.10, 0.92)
+
+
 def courier():
-    base(yellow)
-    box((.06,.01,.55),(3.90,1.77,.45),dark,.14)
-    box((-.91,.01,1.59),(2.24,1.90,1.99),yellow,.19)
-    box((1.18,0,1.22),(1.61,1.79,1.6),yellow,.24)
-    box((1.23,0,1.62),(1.49,1.824,.675),dark,.16)
-    box((1.28,0,1.995),(1.23,1.67,.11),yellow)
-    box((1.83,0,1.08),(.55,1.87,.68),yellow,.175)
-    box((2.02,0,.66),(.25,1.96,.28),pale)
-    box((2.11,0,1.02),(.10,.89,.29),dark)
-    for x in [-1.24,1.23]:
-        for y in [-.86,.86]:
-            cyl((x,y,.54),.465,.32,black,(pi/2,0,0),.085)
-            cyl((x,y*1.19,.54),.242,.12,pale,(pi/2,0,0))
-    for s in [-1,1]:
-        box((2.105,.67*s,1.045),(.087,.37,.25),white,.04)
-        box((-.75,-.959,1.67+s*.145),(.67,.10,.195),white,.065,(0,s*.61,0))
-    box((-1.27,-.97,1.67),(.60,.10,.18),white,.075)
-    for x in [-1.64,-.79]:parcel(x,-1.5,.1,1)
-    parcel(-1.36,-1.49,.69,.78)
-    tree(-1.62,1.55,1.19)
+    base(yellow, pad_color='F4F7FC')
+    # Subtle dispatch lane stripe
+    box((0.12, -1.22, 0.112), (3.40, 0.12, 0.016), yellow, 0.005, kind='gloss')
+    # Chassis & cargo box
+    box((0.06, 0.02, 0.55), (3.92, 1.78, 0.44), dark, 0.13)
+    box((-0.90, 0.02, 1.60), (2.28, 1.92, 2.02), yellow, 0.19, kind='gloss')
+    box((-0.90, 0.02, 2.63), (2.06, 1.70, 0.07), white, 0.03)
+    # Cab & tinted wraparound glass + glowing headlights + side mirrors
+    box((1.18, 0.02, 1.23), (1.62, 1.80, 1.60), yellow, 0.23, kind='gloss')
+    box((1.24, 0.02, 1.63), (1.50, 1.83, 0.68), glass, 0.15, kind='glass')
+    box((1.28, 0.02, 2.01), (1.22, 1.66, 0.11), yellow, 0.04, kind='gloss')
+    box((1.84, 0.02, 1.08), (0.56, 1.86, 0.68), yellow, 0.17, kind='gloss')
+    box((2.03, 0.02, 0.66), (0.26, 1.96, 0.28), chrome, 0.06, kind='metal')
+    box((2.12, 0.02, 1.02), (0.10, 0.90, 0.28), dark, 0.03)
+    # Tires with alloy rims
+    for x in (-1.24, 1.24):
+        for y in (-0.86, 0.88):
+            cyl((x, y, 0.54), 0.465, 0.33, black, (pi / 2, 0, 0), 0.09, kind='rubber')
+            cyl((x, y + (0.15 if y > 0 else -0.15), 0.54), 0.25, 0.10, chrome, (pi / 2, 0, 0), kind='metal')
+            cyl((x, y + (0.18 if y > 0 else -0.18), 0.54), 0.10, 0.08, dark, (pi / 2, 0, 0), kind='metal')
+    # Headlights, mirrors & clean precision express arrow emblem on side of cargo box
+    for s in (-1, 1):
+        box((2.11, 0.02 + 0.67 * s, 1.05), (0.09, 0.36, 0.24), warm_glow, 0.04, kind='glow')
+        box((1.62, 0.02 + 1.00 * s, 1.56), (0.14, 0.14, 0.32), dark, 0.03)
+        line((-0.90, -0.96, 1.66 + 0.24 * s), (-0.48, -0.96, 1.66), 0.082, white, kind='gloss')
+    line((-1.46, -0.96, 1.66), (-0.54, -0.96, 1.66), 0.082, white, kind='gloss')
+    dot((-0.48, -0.96, 1.66), 0.082, white, kind='gloss')
+    for x in (-1.64, -0.78):
+        parcel(x, -1.50, 0.10, 0.98)
+    parcel(-1.35, -1.49, 0.68, 0.78)
+    tree(-1.62, 1.52, 1.12)
+
+
 def notice():
     base(purple)
-    box((-.29,.52,1.56),(2.16,.48,3.34),dark,.227)
-    box((-.29,.25,1.56),(1.98,.145,3.16),purple,.07)
-    box((-.29,.155,3),(.69,.087,.14),dark,.059)
-    for i in range(2):box((-.31,.13,2.56-.29*i),(1.44,.1,.15),lilac)
-    box((.16,-.67,1.05),(2.83,.65,1.89),lilac,.19)
-    box((.16,-1.018,1.08),(2.64,.108,1.68),white,.05)
-    for s in [-1,1]:
-        line((.16,-1.101,1.047),(.16+1.31*s,-1.11,1.91),.083,purple)
-        line((.16,-1.09,1.25),(.16+1.31*s,-1.09,.29),.035,pale)
-    dot((.95,-.16,2.89),(.626,.304,.626),coral)
-    box((.95,-.47,2.89),(.155,.081,.615),white)
-    tree(-1.79,-.53,1.025); tree(1.78,.86,.84)
+    # Titanium-framed smartphone with glowing OLED message cards
+    box((-0.28, 0.52, 1.58), (2.20, 0.46, 3.36), dark, 0.22, kind='metal')
+    box((-0.28, 0.27, 1.58), (2.00, 0.12, 3.16), '261B54', 0.08, kind='gloss')
+    box((-0.28, 0.20, 3.00), (0.66, 0.06, 0.13), obsidian, 0.05)
+    box((-0.30, 0.19, 2.52), (1.48, 0.07, 0.34), lilac, 0.06, kind='soft_glow')
+    box((-0.30, 0.19, 2.08), (1.48, 0.07, 0.26), purple, 0.05, kind='soft_glow')
+    # Sculpted dimensional envelope with clean recessed V-flap & badge seal
+    box((0.16, -0.68, 1.05), (2.82, 0.62, 1.88), lilac, 0.18, kind='gloss')
+    box((0.16, -1.00, 1.06), (2.60, 0.10, 1.66), white, 0.05)
+    for s in (-1, 1):
+        line((0.16, -1.06, 0.98), (0.16 + 1.18 * s, -1.06, 1.80), 0.065, purple, kind='gloss')
+        line((0.16 + 0.22 * s, -1.055, 0.96), (0.16 + 1.16 * s, -1.055, 0.32), 0.032, pale)
+    cyl((0.16, -1.09, 0.96), 0.18, 0.07, gold, (pi / 2, 0, 0), kind='metal')
+    # Glossy coral notification badge with crisp exclamation stem + dot
+    dot((0.96, -0.14, 2.88), (0.62, 0.30, 0.62), coral, kind='gloss')
+    box((0.96, -0.45, 2.99), (0.14, 0.08, 0.42), white, 0.04, kind='gloss')
+    dot((0.96, -0.45, 2.63), (0.085, 0.05, 0.085), white, kind='gloss')
+    tree(-1.79, -0.54, 1.00)
+    tree(1.78, 0.86, 0.84)
+
+
 def video():
     base(rose)
-    box((-.44,.66,1.40),(2.73,1.03,1.96),dark,.15)
-    cyl((.97,.66,1.39),.69,.70,coral,(0,pi/2,0))
-    cyl((1.36,.66,1.39),.51,.11,glass,(0,pi/2,0))
-    for x in [-1.14,.19]:
-        cyl((x,.66,2.67),.63,.76,black,(pi/2,0,0))
+    # Cinema camera body on studio baseplate + twin film reels + coated cinema lens
+    box((-0.46, 0.64, 0.30), (2.40, 1.16, 0.22), silver, 0.06, kind='metal')
+    box((-0.46, 0.64, 1.42), (2.72, 1.04, 1.96), dark, 0.15)
+    dot((-1.58, 0.09, 2.12), 0.075, coral, kind='glow')
+    cyl((0.98, 0.64, 1.42), 0.70, 0.72, coral, (0, pi / 2, 0), 0.08, kind='gloss')
+    ring((1.33, 0.64, 1.42), 0.60, 0.055, chrome, (0, pi / 2, 0), kind='metal')
+    cyl((1.36, 0.64, 1.42), 0.54, 0.10, glass, (0, pi / 2, 0), kind='glass')
+    dot((1.40, 0.50, 1.56), (0.04, 0.09, 0.09), sky, kind='glow')
+    for x in (-1.14, 0.18):
+        cyl((x, 0.64, 2.69), 0.63, 0.74, black, (pi / 2, 0, 0), 0.06)
+        cyl((x, 0.25, 2.69), 0.14, 0.10, chrome, (pi / 2, 0, 0), kind='metal')
         for a in range(5):
-            cyl((x+.37*sin(a*1.257),.26,2.67+.37*cos(a*1.257)),.14,.09,silver,(pi/2,0,0))
-    for x,c in [(-.91,coral),(.85,sky)]:
-        cyl((x,-.97,.79),.55,1.34,c,b=.10)
-        ring((x,-.97,1.45),.493,.058,white,(0,0,0))
-        cyl((x,-.97,1.45),.45,.04,'793A26')
-        ring((x+.51,-.97,.83),.30,.09,c)
+            cyl(
+                (x + 0.37 * sin(a * 1.257), 0.26, 2.69 + 0.37 * cos(a * 1.257)),
+                0.125,
+                0.08,
+                silver,
+                (pi / 2, 0, 0),
+                kind='metal',
+            )
+    # Iconic pair of glazed coral & sky-blue promo mugs with warm coffee & steam highlight
+    for x, c in ((-0.92, coral), (0.86, sky)):
+        cyl((x, -0.96, 0.80), 0.55, 1.34, c, b=0.10, kind='gloss')
+        ring((x, -0.96, 1.46), 0.495, 0.058, white, (0, 0, 0), kind='gloss')
+        cyl((x, -0.96, 1.45), 0.45, 0.05, '6E3320', kind='gloss')
+        ring((x + 0.51, -0.96, 0.83), 0.30, 0.09, c, kind='gloss')
+
+
 def software():
     base(cobalt)
-    box((0,.21,1.61),(3.87,.52,2.84),dark,.206)
-    box((0,-.08,1.61),(3.51,.11,2.48),glass,.05)
-    for x,c in [(-1.42,coral),(-1.1,yellow),(-.78,mint)]: dot((x,-.17,2.53),.102,c)
-    for k in [-1,1]:
-        for j in [-1,1]:
-            line((.67*k,-.18,1.46+.48*j),(1.21*k,-.18,1.46),.092,white)
-    line((-.25,-.18,.81),(.25,-.18,2.14),.095,mint)
-    box((0,-.84,.22),(3.91,1.52,.25),silver,.102)
+    # Brushed aluminum display stand
+    box((0, 0.36, 0.20), (1.36, 0.86, 0.12), silver, 0.04, kind='metal')
+    box((0, 0.44, 0.65), (0.42, 0.22, 0.88), silver, 0.05, kind='metal')
+    # Ultra-wide dark-glass studio monitor with glowing code emblem & syntax bars
+    box((0, 0.22, 1.70), (3.88, 0.46, 2.76), dark, 0.20, kind='metal')
+    box((0, -0.02, 1.70), (3.56, 0.08, 2.44), obsidian, 0.05, kind='gloss')
+    for x, c in ((-1.44, coral), (-1.14, yellow), (-0.84, green)):
+        dot((x, -0.08, 2.58), 0.095, c, kind='glow')
+    # Glowing </> code brackets
+    for k in (-1, 1):
+        for j in (-1, 1):
+            line((0.64 * k, -0.09, 1.56 + 0.45 * j), (1.16 * k, -0.09, 1.56), 0.088, sky, kind='glow')
+    line((-0.24, -0.09, 0.94), (0.24, -0.09, 2.18), 0.092, mint, kind='glow')
+    # Mechanical keyboard with sculpted keycaps & accent keys
+    box((0, -0.92, 0.22), (3.84, 1.44, 0.23), chrome, 0.095, kind='metal')
     for i in range(3):
         for j in range(10):
-            box((j*.342-1.55,-.43-.30*i,.37),(.29,.234,.07),dark)
-    box((0,-1.34,.38),(1.62,.23,.07),dark)
-    dot((1.6,-.53,2.52),(.58,.34,.58),aqua)
-    line((1.33,-.864,2.52),(1.53,-.864,2.32),.084,white)
-    line((1.53,-.864,2.32),(1.87,-.864,2.76),.084,white)
+            kc = coral if (i == 0 and j == 0) else (cobalt if (i == 1 and j == 9) else slate)
+            box((j * 0.34 - 1.53, -0.53 - 0.29 * i, 0.36), (0.285, 0.225, 0.075), kc, 0.022)
+    box((0, -1.39, 0.36), (1.64, 0.22, 0.075), slate, 0.022)
+    # Floating emerald verification check badge
+    dot((1.58, -0.38, 2.56), (0.56, 0.28, 0.56), green, kind='gloss')
+    line((1.33, -0.68, 2.53), (1.51, -0.68, 2.35), 0.076, white, kind='gloss')
+    line((1.51, -0.68, 2.35), (1.84, -0.68, 2.75), 0.076, white, kind='gloss')
+    dot((1.51, -0.68, 2.35), 0.076, white, kind='gloss')
+
+
 def clear():
     for o in list(scene.objects):
-        if o.type=='MESH': bpy.data.objects.remove(o,do_unlink=True)
+        if o.type == 'MESH':
+            bpy.data.objects.remove(o, do_unlink=True)
     mats.clear()
     bpy.ops.outliner.orphans_purge(do_recursive=True)
+
+
 def save(name):
-    scene.render.filepath=os.path.join(ROOT,name+'.webp')
+    scene.render.filepath = os.path.join(ROOT, name + '.webp')
     bpy.ops.render.render(write_still=True)
     clear()
-requested = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-camera((7.2,-10.5,8.35),(0,0,1.13),6.81,480,408)
-for name,fn in [('order-hub',shop),('pay-guard',bank),('pick-wave',lambda:warehouse(False)),('stock-hold',lambda:warehouse(True)),('ship-notice',notice),('label-desk',courier),('order-service',software),('store-video',video)]:
+
+
+requested = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else []
+camera((7.2, -10.5, 8.35), (0, 0, 1.13), 6.81, 520, 442)
+for name, fn in [
+    ('order-hub', shop),
+    ('pay-guard', bank),
+    ('pick-wave', lambda: warehouse(False)),
+    ('stock-hold', lambda: warehouse(True)),
+    ('ship-notice', notice),
+    ('label-desk', courier),
+    ('order-service', software),
+    ('store-video', video),
+]:
     if not requested or name in requested:
         fn()
         save(name)
 
-# Portraits use the same material and lighting as the miniature world.
+
+# Portraits use subsurface skin shading, woven fabric sheen and studio lighting.
 def person(n):
-    i=n%8
-    tone=['F1B083','FFCAA1','F8B488','CA8866','FFCEA4','ECA77D','FFC999','EFAF80'][i]
-    hair=['212643','422538','664537','282035','25263A','392339','A94B29','151D35'][(i+3*(n//8))%8]
-    shirt=[orange,blue,aqua,coral,lilac,green,yellow,cobalt,rose,purple,forest,black,'F5AD35',aqua,blue,coral][n%16]
-    long=n in [0,2,5,7,9,11,14,15,17,18,20,22]
-    dot((0,.02,-1.14),(1.02,.64,.73),shirt)
-    cyl((0,0,-.59),.25,.63,tone)
-    ring((0,0,-.56),.334,.075,shirt,(0,0,0))
-    dot((0,0,0),(.765,.683,.838),tone)
-    dot((0,.045,.32),(.86,.74,.738),hair)
-    for k in [-1,1]:
-        dot((.734*k,0,-.016),(.142,.124,.206),tone)
-        dot((.721*k,-.11,.286),(.098,.256,.326),hair)
-        dot((.295*k,-.637,.01),(.057,.05,.095),black)
-        dot((.284*k,-.682,.044),.017,white)
-        dot((.292*k,-.618,.201),(.134,.045,.037),hair,(0,k*.085,0))
-        dot((.433*k,-.549,-.145),(.101,.032,.05),'EE8B73',(0,0,k*.58))
+    i = n % 8
+    tone = ['F3B58A', 'FFCCA6', 'F7B78E', 'CC8B68', 'FFD0A8', 'EDA97F', 'FFCB9E', 'EEB082'][i]
+    hair = ['1E243D', '3F2336', '684536', '271F34', '222538', '3B223A', 'A64B2A', '151C33'][
+        (i + 3 * (n // 8)) % 8
+    ]
+    shirt = [
+        orange,
+        blue,
+        aqua,
+        coral,
+        lilac,
+        green,
+        yellow,
+        cobalt,
+        rose,
+        purple,
+        forest,
+        slate,
+        'F5AD35',
+        aqua,
+        blue,
+        coral,
+    ][n % 16]
+    long = n in (0, 2, 5, 7, 9, 11, 14, 15, 17, 18, 20, 22)
+
+    # Shoulders, soft collar & neck
+    dot((0, 0.02, -1.14), (1.04, 0.66, 0.75), shirt, kind='fabric')
+    cyl((0, 0, -0.59), 0.245, 0.62, tone, kind='skin')
+    ring((0, 0, -0.56), 0.34, 0.082, shirt, (0, 0, 0), kind='fabric')
+    ring((0, -0.01, -0.52), 0.275, 0.036, white, (0.08, 0, 0), kind='fabric')
+
+    # Sculpted head & back hair crown
+    dot((0, 0, 0), (0.765, 0.685, 0.838), tone, kind='skin')
+    dot((0, 0.05, 0.33), (0.865, 0.745, 0.742), hair, kind='hair')
+
+    for k in (-1, 1):
+        # Ears & sideburns
+        dot((0.735 * k, 0, -0.016), (0.14, 0.122, 0.204), tone, kind='skin')
+        dot((0.72 * k, -0.11, 0.286), (0.098, 0.256, 0.326), hair, kind='hair')
+        # Expressive eyes with dual specular catchlights
+        dot((0.292 * k, -0.638, 0.014), (0.064, 0.052, 0.102), obsidian, kind='gloss')
+        dot((0.276 * k, -0.686, 0.050), 0.021, white, kind='glow')
+        dot((0.308 * k, -0.682, -0.018), 0.010, white, kind='glow')
+        # Sculpted eyebrows & warm blush
+        dot((0.292 * k, -0.62, 0.205), (0.138, 0.044, 0.036), hair, (0, k * 0.085, 0), kind='hair')
+        dot((0.435 * k, -0.552, -0.145), (0.106, 0.032, 0.054), 'EF8C76', (0, 0, k * 0.58), kind='skin')
         if long:
-            dot((.67*k,.19,-.04),(.289,.56,.864),hair,(0,-k*.083,0))
-            dot((.758*k,-.20,-.17),.086,yellow)
-        if i in (1,4,7):
-            ring((.307*k,-.715,.02),.216,.035,dark)
-    if i in (1,4,7):line((-.113,-.714,.036),(.113,-.714,.036),.033,dark)
-    dot((0,-.671,-.102),(.081,.106,.076),tone)
-    for j in range(10):
-        a,b=(j-5)*.032,(j-4)*.032
-        line((a,-.637,-.313+1.4*a*a),(b,-.637,-.313+1.4*b*b),.024,'672D39')
-    if n%3==0:
-        for k in [-1,1]:dot((.38*k,-.451,.637),(.52,.254,.271),hair,(0,k*.50,0))
-    elif n%3==1:
-        for k in range(5):dot((k*.279-.54,-.493,.602+.115*sin(k*.835)),(.277,.269,.259),hair)
+            dot((0.67 * k, 0.19, -0.04), (0.292, 0.565, 0.87), hair, (0, -k * 0.085, 0), kind='hair')
+            dot((0.758 * k, -0.20, -0.17), 0.084, gold, kind='metal')
+        if i in (1, 4, 7):
+            ring((0.307 * k, -0.718, 0.02), 0.216, 0.034, dark, kind='metal')
+        # Studio headphones on select engineers/creators (vertical headband over crown)
+        if n in (1, 9, 14, 22):
+            cyl((0.81 * k, -0.02, 0.02), 0.19, 0.13, shirt, (0, pi / 2, 0), kind='gloss')
+            ring((0.77 * k, -0.02, 0.02), 0.17, 0.042, dark, (0, pi / 2, 0), kind='rubber')
+    if n in (1, 9, 14, 22):
+        ring((0, 0.03, 0.08), 0.84, 0.042, dark, (pi / 2, 0, 0), kind='metal')
+
+    if i in (1, 4, 7):
+        line((-0.112, -0.716, 0.036), (0.112, -0.716, 0.036), 0.031, dark, kind='metal')
+
+    # Nose & smooth curved smile
+    dot((0, -0.674, -0.10), (0.078, 0.104, 0.074), tone, kind='skin')
+    for j in range(12):
+        a, b = (j - 6) * 0.027, (j - 5) * 0.027
+        line(
+            (a, -0.640, -0.312 + 1.45 * a * a),
+            (b, -0.640, -0.312 + 1.45 * b * b),
+            0.023,
+            '6D2E3B',
+            kind='gloss',
+        )
+
+    # Front hairstyles
+    if n % 3 == 0:
+        for k in (-1, 1):
+            dot((0.38 * k, -0.452, 0.638), (0.52, 0.256, 0.272), hair, (0, k * 0.50, 0), kind='hair')
+    elif n % 3 == 1:
+        for k in range(5):
+            dot(
+                (k * 0.278 - 0.54, -0.492, 0.604 + 0.112 * sin(k * 0.835)),
+                (0.276, 0.268, 0.258),
+                hair,
+                kind='hair',
+            )
     else:
-        dot((-.205,-.474,.649),(.679,.295,.298),hair,(0,-.352,0))
-        dot((.52,-.383,.613),(.335,.281,.204),hair,(0,.647,0))
-    if long and i in [0,1,2,6]:
-        dot((.406,.125,.965),.344,hair)
-        dot((.527,-.475,.61),(.198,.086,.077),shirt,(0,.65,0))
-    if n in [3,6,10,13,16,21]:
-        dot((0,0,.683),(.896,.793,.552),shirt)
-        dot((0,-.633,.681),(.845,.645,.108),shirt,(.138,0,0))
-        cyl((0,-.757,.933),.126,.057,white,(pi/2,0,0))
-    if n in [4,8,13,19]:
-        for k in [-1,1]:dot((.088*k,-.676,-.217),(.146,.036,.054),hair,(0,k*.251,0))
-scene.cycles.samples=18
+        dot((-0.205, -0.474, 0.65), (0.68, 0.296, 0.298), hair, (0, -0.352, 0), kind='hair')
+        dot((0.52, -0.384, 0.614), (0.336, 0.282, 0.204), hair, (0, 0.647, 0), kind='hair')
+
+    if long and i in (0, 1, 2, 6):
+        dot((0.406, 0.125, 0.965), 0.344, hair, kind='hair')
+        dot((0.527, -0.475, 0.61), (0.198, 0.086, 0.077), shirt, (0, 0.65, 0), kind='gloss')
+
+    if n in (3, 6, 10, 13, 16, 21):
+        dot((0, 0, 0.684), (0.896, 0.794, 0.552), shirt, kind='fabric')
+        dot((0, -0.635, 0.682), (0.846, 0.646, 0.108), shirt, (0.138, 0, 0), kind='fabric')
+        cyl((0, -0.758, 0.934), 0.124, 0.056, white, (pi / 2, 0, 0), kind='gloss')
+
+    if n in (4, 8, 13, 19):
+        for k in (-1, 1):
+            dot((0.088 * k, -0.676, -0.217), (0.146, 0.036, 0.054), hair, (0, k * 0.251, 0), kind='hair')
+
+
+scene.cycles.samples = 42
 for n in range(24):
     if not requested or 'people' in requested:
-        camera(((1 if n%2 else -1)*1.73,-9,1.2),(0,0,.12),2.52,128,128)
+        camera(((1 if n % 2 else -1) * 1.73, -9, 1.2), (0, 0, 0.12), 2.52, 160, 160)
         person(n)
-        save('person-'+str(n))
+        save('person-' + str(n))

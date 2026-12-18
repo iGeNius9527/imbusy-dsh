@@ -1,10 +1,27 @@
 {
   "name": "imbusy-dsh",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "imbusy for DeepSeek Harness. Explore simulated teams, trace handoffs and switch to a live task board. Offline, zero model calls.",
   "icon": "./icon.svg",
   "license": "MIT OR Apache-2.0",
   "author": "imbusy contributors",
+  "homepage": "https://github.com/iGeNius9527/imbusy-dsh#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iGeNius9527/imbusy-dsh.git"
+  },
+  "bugs": {
+    "url": "https://github.com/iGeNius9527/imbusy-dsh/issues"
+  },
+  "keywords": [
+    "imbusy",
+    "deepseek-harness",
+    "dsh-plugin",
+    "multi-agent",
+    "kanban",
+    "simulation",
+    "offline"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.0.0",
@@ -41,6 +58,12 @@
     "src",
     "README.md",
     "README.zh-CN.md",
+    "CHANGELOG.md",
+    "CHANGELOG.zh-CN.md",
+    "CONTRIBUTING.md",
+    "CONTRIBUTING.zh-CN.md",
+    "SECURITY.md",
+    "SECURITY.zh-CN.md",
     "LICENSE-MIT",
     "LICENSE-APACHE",
     "scripts/build.mjs",
